@@ -1,1 +1,20 @@
-[object Object]
+# Project hooks for Mistral Vibe. Always-on in current Vibe 3.x, but loaded ONLY
+# when this folder is trusted in a LOCAL session. Cloud/sandboxed runs
+# (Vibe Code Web, vibe -p without --trust) do not load this file; AGENTS.md
+# carries the rules there instead.
+
+# Guardrail: block deploy / cloud / secret-touching shell commands before they run.
+# Exit code 2 blocks the tool call and feeds the message back to the agent.
+[[hooks]]
+name = "block-deploy-cloud-secrets"
+type = "pre_tool"
+match = "re:bash|process_start"
+command = "node scripts/vibe-hook-guard.mjs"
+
+# Gate: after edits under src/ or tests/, run typecheck + tests.
+# Exit code 2 on failure reports the output back to the agent.
+[[hooks]]
+name = "typecheck-and-test-src"
+type = "post_tool"
+match = "re:edit|write_file|multiedit|patch"
+command = "node scripts/vibe-hook-test-src.mjs"

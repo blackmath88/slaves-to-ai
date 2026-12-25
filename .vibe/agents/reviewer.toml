@@ -1,1 +1,8 @@
-[object Object]
+# Read-only review subagent for local Vibe sessions.
+# The model can spawn it to review a diff; it cannot modify files or run shell.
+agent_type = "subagent"
+description = "Read-only code reviewer: checks changes against FOLDKIT.md conventions, AGENTS.md guardrails and test coverage. Reports findings only, never edits."
+disabled_tools = ["edit", "write_file"]
+
+[tools.bash]
+permission = "never"
