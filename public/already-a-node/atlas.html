@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Narrative Atlas — Already a Node</title>
+<style>
+  :root{
+    --bg:#0a0e14; --panel:#111a29; --panel2:#15202f; --ink:#e9eff8; --dim:#8fa1b8; --faint:#5c6b80;
+    --line:#22314a; --accent:#ffd166; --good:#06d6a0; --soft:#4cc9f0; --ai:#c77dff; --bad:#ef476f;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:radial-gradient(900px 500px at 50% 30%, #14213a66, transparent), var(--bg);
+    color:var(--ink); font-family:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow:hidden; display:flex; flex-direction:column;
+  }
+  a{color:var(--soft); text-decoration:none;} a:hover{text-decoration:underline;}
+
+  /* ---------- top bar ---------- */
+  header{
+    flex:none; display:flex; align-items:center; gap:14px; padding:10px 18px; z-index:10;
+    background:#0a0e14d9; border-bottom:1px solid var(--line); backdrop-filter:blur(8px); flex-wrap:wrap;
+  }
+  .brand{font-weight:800; letter-spacing:1px; color:var(--accent); white-space:nowrap;}
+  .brand span{color:var(--dim); font-weight:500; letter-spacing:0;}
+  .chips{display:flex; gap:6px; flex-wrap:wrap;}
+  .chip{
+    font:inherit; font-size:11.5px; cursor:pointer; border-radius:999px; padding:4px 11px;
+    border:1px solid var(--line); background:var(--panel); color:var(--dim);
+  }
+  .chip.on{color:#0a0e14; font-weight:700; border-color:transparent;}
+  .depthbox{margin-left:auto; display:flex; align-items:center; gap:10px; font-size:12px; color:var(--dim); white-space:nowrap;}
+  .depthbox input[type=range]{width:130px; accent-color:var(--accent);}
+  .depthbox b{color:var(--accent);}
+  .linear-link{font-size:12px; white-space:nowrap;}
+
+  main{flex:1; position:relative; overflow:hidden;}
+  #mapView, #stationView{position:absolute; inset:0; overflow:auto;}
+  #mapView svg{width:100%; height:100%; display:block;}
+
+  .edge{stroke:#2c3d5c; stroke-width:1.5;}
+  .arc{fill:none; stroke-width:2; opacity:.45; transition:all .3s; stroke-dasharray:6 8; animation:flow 2.6s linear infinite;}
+  @keyframes flow{to{stroke-dashoffset:-28;}}
+  .arc.active{stroke-width:5; opacity:1; stroke-dasharray:none; animation:none; filter:drop-shadow(0 0 6px currentColor);}
+  .node{cursor:pointer; transition:opacity .3s;}
+  .node circle{fill:var(--panel2); stroke:var(--faint); stroke-width:2; transition:all .25s;}
+  .node text{fill:var(--ink); font-size:15px; font-weight:700; text-anchor:middle;}
+  .node .lbl{fill:var(--dim); font-size:12.5px; font-weight:500;}
+  .node:hover circle{stroke:#fff; stroke-width:3;}
+  .node.lit circle{stroke:var(--accent); filter:drop-shadow(0 0 10px var(--accent));}
+  .node.dim{opacity:.3;}
+  .center-title{fill:var(--ink); font-size:30px; font-weight:800; text-anchor:middle; letter-spacing:2px;}
+  .center-sub{fill:var(--faint); font-size:13px; text-anchor:middle;}
+  .center-hint{fill:var(--dim); font-size:12px; text-anchor:middle; font-style:italic;}
+
+  #occ{
+    position:absolute; left:18px; bottom:16px; z-index:5; background:#0a0e14e6; border:1px solid var(--line);
+    border-radius:12px; padding:10px 14px; font-size:12.5px; color:var(--dim); max-width:420px; display:none;
+  }
+  #occ b{color:var(--ink);}
+  #occ button{
+    font:inherit; font-size:12px; cursor:pointer; margin:2px 4px 2px 0; border-radius:8px; padding:3px 9px;
+    background:var(--panel2); color:var(--ink); border:1px solid var(--line);
+  }
+  #occ button:hover{border-color:var(--accent);}
+
+  /* ---------- station view ---------- */
+  #stationView{padding:26px clamp(18px,4vw,60px) 60px; display:none;}
+  .crumbs{font-size:12.5px; color:var(--faint); margin-bottom:14px;}
+  .crumbs button{
+    font:inherit; font-size:12.5px; cursor:pointer; background:var(--panel); color:var(--soft);
+    border:1px solid var(--line); border-radius:8px; padding:5px 12px;
+  }
+  .st-head h1{font-size:clamp(26px,4vw,40px); letter-spacing:-.3px; margin:6px 0 8px;}
+  .st-head .short{color:var(--dim); font-size:16px; max-width:760px; line-height:1.55;}
+  .st-head .chips{margin-top:12px;}
+  .st-grid{display:grid; grid-template-columns:250px 1fr; gap:22px; margin-top:26px; align-items:start;}
+  @media (max-width:860px){ .st-grid{grid-template-columns:1fr;} }
+  .side{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; position:sticky; top:16px;}
+  .side h3{font-size:12px; letter-spacing:1.6px; text-transform:uppercase; color:var(--faint); margin-bottom:10px;}
+  .side button{
+    font:inherit; display:block; width:100%; text-align:left; cursor:pointer; margin-bottom:6px;
+    background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:13px;
+  }
+  .side button:hover{border-color:var(--accent);}
+  .side button small{display:block; color:var(--faint); font-size:11px; margin-top:2px;}
+  .layers{display:grid; gap:14px;}
+  .layer{background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden;}
+  .layer > header{
+    display:flex; align-items:center; gap:10px; cursor:pointer; padding:13px 18px; background:var(--panel2);
+    border:none; width:100%; color:var(--ink); font:inherit; font-weight:700; font-size:14px; text-align:left;
+  }
+  .layer > header .lv{color:var(--accent); font-size:11px; letter-spacing:1.5px;}
+  .layer > header .tw{margin-left:auto; color:var(--faint); font-size:12px; transition:transform .25s;}
+  .layer.closed .tw{transform:rotate(-90deg);}
+  .layer .body{padding:16px 18px; display:none;}
+  .layer.open .body{display:block;}
+  .layer .body p{color:var(--dim); font-size:14.5px; line-height:1.6;}
+  .l2grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px;}
+  @media (max-width:700px){ .l2grid{grid-template-columns:1fr;} }
+  .l2item{background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:11px 13px;}
+  .l2item h4{font-size:13.5px; margin-bottom:4px;}
+  .l2item p{font-size:12.5px !important;}
+  .l3list{list-style:none; display:grid; gap:6px; margin-top:8px;}
+  .l3list a{font-size:13px;}
+  .l3list .tag{font-size:10px; color:var(--faint); border:1px solid var(--line); border-radius:99px; padding:1px 7px; margin-right:6px;}
+  .st-nav{display:flex; justify-content:space-between; margin-top:30px;}
+  .st-nav button{
+    font:inherit; cursor:pointer; background:var(--panel); color:var(--ink); border:1px solid var(--line);
+    border-radius:10px; padding:10px 16px; font-size:13.5px;
+  }
+  .st-nav button:hover{border-color:var(--accent);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">◉ ALREADY A NODE <span>· atlas</span></div>
+  <div class="chips" id="chips"></div>
+  <div class="depthbox">
+    depth <input type="range" id="depth" min="1" max="3" step="1" value="2" /> <b id="depthLabel">2 · rooms</b>
+  </div>
+  <a class="linear-link" href="index.html">read the bow (linear) →</a>
+</header>
+
+<main>
+  <div id="mapView"></div>
+  <div id="occ"></div>
+  <div id="stationView"></div>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ================= CONTENT MODEL ================= */
+  var THREADS = [
+    {id:"cycle", label:"the panic cycle", color:"#ef476f", stations:["panic","voices","critics"]},
+    {id:"map2d", label:"scope × visibility", color:"#4cc9f0", stations:["map","day","grid"]},
+    {id:"break", label:"visible upon breakdown", color:"#ffd166", stations:["map","plug","grid"]},
+    {id:"hz",    label:"50 Hz — the heartbeat", color:"#ffb703", stations:["map","day","grid"]},
+    {id:"token", label:"the token — safety you can hold", color:"#06d6a0", stations:["plug","trains","takeaway"]},
+    {id:"slave", label:"slave & master", color:"#c77dff", stations:["panic","critics","takeaway"]}
+  ];
+
+  var STATIONS = [
+    {id:"panic", num:"①", title:"The Panic", short:"Every era thinks it's the first. 2,400 years of the same sentence, reprinted by each generation about its newest technology.",
+     l1:"The fear that a new machine will make us forgetful, jobless or enslaved is not new. From Plato's Phaedrus to METR's 2025 measurement that AI task-horizons double every ~7 months — same panic, new object. And every time, the counter-evidence arrived later.",
+     l2:[
+       {h:"c. 370 BC — writing", p:"Socrates: writing will create forgetfulness in learners' souls (Phaedrus 275b). Literacy then enabled science, law, history at scale."},
+       {h:"1811 — the Luddites", p:"Mythologized as anti-machine; in fact they fought machines that undercut wage standards. Textile employment kept growing."},
+       {h:"1930 — Keynes", p:"Predicted 15-hour weeks by ~2030 amid 'technological unemployment'. Weeks shrank far less; new work appeared."},
+       {h:"1964 — 'cybernation'", p:"Triple Revolution manifesto warned of structural joblessness; the 1966 US commission found no mass unemployment from technology."},
+       {h:"2013 → 2025 — AI", p:"Frey & Osborne 47% of jobs (2013) → Goldman: up to 300M exposed (2023) → METR: horizon doubling / 7 months (2025). 2025–26 firm-level data (OECD, ECB, Lloyds): augmentation more than replacement so far."}
+     ],
+     l3:[{tag:"primary", label:"Plato, Phaedrus 275b", url:"https://www.perseus.tufts.edu/hopper/text?doc=Perseus%3Atext%3A1999.01.0174%3Atext%3DPhaedrus%3Apage%3D275"},
+         {tag:"paper", label:"Autor 2015 — Why Are There Still So Many Jobs?", url:"https://shapingwork.mit.edu/wp-content/uploads/2023/10/autor-2015-why-are-there-still-so-many-jobs-the-history-and-future-of-workplace-automation.pdf"},
+         {tag:"study", label:"METR 2025 — AI task horizon doubling ~7 months", url:"https://metr.org/blog/2025-03-19-measuring-ai-ability-to-complete-long-tasks/"},
+         {tag:"report", label:"Goldman Sachs 2023 — potential AI effects on growth & jobs", url:"https://www.gspublishing.com/content/research/en/reports/2023/03/27/d64e052b-0f6e-45d7-967b-d7be35fabd16.html"}]},
+
+    {id:"map", num:"②", title:"The Map", short:"Two axes, four rooms: scope (just me ↔ whole society) × visibility (you touch it ↔ you never see it). Dependency lives mostly in society/indirect.",
+     l1:"The 2×2 matrix of the whole piece. Direct interfaces are the tip; the invisible backbone (grid balancing, signaling, payments, GPS time) is where 'the machine' actually lives.",
+     l2:[
+       {h:"Me · I touch it", p:"Alarm, coffee machine, light switch, laptop — visible, but each stands on electricity."},
+       {h:"Me · I never touch it", p:"Tap water, heating, elevator, sewage pumps — you consume the result; computers did the work."},
+       {h:"Society · buttons I push", p:"Self-checkout, ticket machine, ATM, traffic-light button — public interfaces run by invisible systems."},
+       {h:"Society · the backbone", p:"50 Hz balancing, train dispatch, card fraud scoring, GPS time, cold chain, hospital devices."}
+     ],
+     l3:[{tag:"paper", label:"Star 1999 — The Ethnography of Infrastructure ('visible upon breakdown')", url:"https://journals.sagepub.com/doi/10.1177/00027649921955326"},
+         {tag:"theory", label:"Latour — 'technology is society made durable'", url:"https://www.semanticscholar.org/paper/Technology-is-Society-Made-Durable-Latour/18adb4aa61f05451c454f22f61cab1743e4cc63b"},
+         {tag:"paper", label:"Star & Ruhleder 1996 — Steps Toward an Ecology of Infrastructure", url:"https://pubsonline.informs.org/doi/10.1287/isre.7.1.111"}]},
+
+    {id:"day", num:"③", title:"24 Hours", short:"One normal day, with the hidden layers switched on: every moment tagged direct/indirect, me/society, and ⚡ ⚙ ▦ ✦.",
+     l1:"06:30 alarm (software timer, GPS-synced clock) … 07:20 train (signals, dispatch, ML delay forecasts) … 12:30 card payment (fraud scoring in <1s) … 22:30 lights out (only works because 50.00 Hz is held right now). Even 23:59's quiet is downstream of the grid.",
+     l2:[
+       {h:"07:00 shower", p:"Water was pumped, treated and pressurized hours ago by control systems."},
+       {h:"12:30 card payment", p:"Authorization, routing, fraud scoring — invisible, under a second."},
+       {h:"20:00 streaming", p:"Recommendations, bitrate, CDN edge: models decide what you watch."},
+       {h:"23:59 the quiet", p:"Your sleep is downstream of the grid's frequency control."}
+     ],
+     l3:[{tag:"study", label:"Sparrow et al. 2011 — Google effects on memory", url:"https://www.science.org/doi/10.1126/science.1207745"},
+         {tag:"study", label:"Risko & Gilbert 2016 — cognitive offloading", url:"https://samgilbert.net/pubs/Risko2016TiCS.pdf"}]},
+
+    {id:"plug", num:"④", title:"Pull the Plug", short:"Flip the grid off and watch a modern day collapse layer by layer: immediately → minutes → hours → days → weeks.",
+     l1:"Your own solar + battery would keep the lights on. Almost everything else still belongs to the big machine. This simulator literally enacts Star's sentence: infrastructure becomes visible upon breakdown.",
+     l2:[
+       {h:"Immediately", p:"Lights, Wi-Fi, routers out; mobile network fades within hours as base-station batteries drain."},
+       {h:"Minutes", p:"Trains stop between stations; signals dark; lifts halt; traffic lights blink out."},
+       {h:"Hours", p:"High-rise taps run dry (booster pumps), heating circulation stops, card terminals offline — cash only."},
+       {h:"Days", p:"No fuel pumps → no deliveries → shelves empty; hospitals on generators; boil-water advisories."},
+       {h:"Weeks", p:"Society shrinks to local + cash: a slower, human-run version of the same system."}
+     ],
+     l3:[{tag:"explainer", label:"What happens without electricity — water & pressure", url:"https://scienceinsights.org/what-would-happen-without-electricity-in-our-lives/"},
+         {tag:"explainer", label:"City water during outage (booster pumps above 4th–5th floor)", url:"https://electricalflux.com/learn-components/if-electricity-goes-out-does-water-stop-flowing"}]},
+
+    {id:"grid", num:"⑤", title:"The Grid", short:"One synchronous machine: all of continental Europe spins at exactly 50.00 Hz. The 'stroke' of the grid is control software reacting in milliseconds.",
+     l1:"Generation must equal consumption every instant. Primary reserves act within seconds (band ~49.8–50.2 Hz), SCADA/EMS have run grids since the 1960s, ML forecasts load and renewables. Without computers: frequency drifts, relays trip, the grid tears itself apart.",
+     l2:[
+       {h:"Case 14 Aug 2003", p:"Northeast blackout, 55M people — enabled by a failed alarm software in the control room."},
+       {h:"Case 28 Apr 2025", p:"Iberian blackout. ENTSO-E final report (2026): oscillations, voltage-control gaps, inverter-based generation tripping, declining synchronous inertia."},
+       {h:"Control stack", p:"Primary (seconds) → secondary → tertiary/dispatch; protection relays trip in ms; forecasting is ML."},
+       {h:"Switzerland", p:"Swissgrid runs the Swiss control area inside the same 50 Hz synchronous zone."}
+     ],
+     l3:[{tag:"official", label:"ENTSO-E — final report on the 28 Apr 2025 Iberian blackout (2026)", url:"https://www.entsoe.eu/news/2026/03/20/entso-e-publishes-expert-panel-final-report-on-28-april-2025-blackout-in-spain-and-portugal/"},
+         {tag:"report", label:"NERC/DOE — August 2003 blackout final report", url:"https://www.nerc.com/globalassets/our-work/reports/event-reports/august_2003_blackout_final_report.pdf"},
+         {tag:"official", label:"Swissgrid — grid stability, 50 Hz", url:"https://www.swissgrid.ch/de/home/operation/regulation/grid-stability.html"},
+         {tag:"official", label:"ENTSO-E — frequency stability criteria (49.8–50.2 Hz)", url:"https://www.entsoe.eu/Documents/SOC%20documents/RGCE_SPD_frequency_stability_criteria_v10.pdf"}]},
+
+    {id:"trains", num:"⑥", title:"Trains", short:"Public transport doesn't run on rails — it runs on computers deciding, every second, which train may enter which track section.",
+     l1:"With computers: 160 km/h, 3-min headways, ETCS cab signaling, real-time dispatch. Without: telephone block working, signalmen with flags, ≤40 km/h 'at sight' — capacity drops ~80–90%. And the railways didn't just move people: in 1883 they standardized time itself.",
+     l2:[
+       {h:"1883 — Day of Two Noons", p:"Before railways, local solar time. On 18 Nov 1883 North American railroads adopted standard time zones (Allen's system) to coordinate trains. Clocks are infrastructure."},
+       {h:"The token — safety you can hold", p:"Single-track lines used the absolute block system: a physical token / staff-and-ticket proved the section was clear. Manual rail safety = people + objects."},
+       {h:"Auto vs manual", p:"ETCS + interlockings + GSM-R vs signalmen: 3-min vs 20+-min headways on the same steel."}
+     ],
+     l3:[{tag:"archive", label:"Library of Congress — Day of Two Noons, 1883", url:"https://guides.loc.gov/this-month-in-business-history/november/day-of-two-noons"},
+         {tag:"ref", label:"Token (railway signalling) — staff and ticket", url:"https://en.wikipedia.org/wiki/Token_(railway_signalling)"},
+         {tag:"ref", label:"Absolute block signalling", url:"https://en.wikipedia.org/wiki/Absolute_block_signalling"}]},
+
+    {id:"people", num:"⑦", title:"People", short:"The second scope: dependency is not only technology but society — the humans who run the invisible layers, right now.",
+     l1:"Every invisible layer is run by identifiable people: the control-room engineer who spots the anomaly at 3 a.m., the waterworks crew, dispatchers, moderators, maintainers. Remove the computers and you don't get caveman freedom — you get a smaller, human-run version of the same system. The factory clock already taught humans the machine's rhythm (Mumford, Thompson).",
+     l2:[
+       {h:"Mumford 1934", p:"'The clock, not the steam-engine, is the key-machine of the modern industrial age.'"},
+       {h:"Thompson 1967", p:"The factory clock created time-discipline: task-orientation became clock-orientation. The smartphone is the clock, in your pocket."},
+       {h:"Today's nodes", p:"Control room, water works, rail dispatch, payments, cold chain, hospital — run by people you never meet."}
+     ],
+     l3:[{tag:"essay", label:"Thompson 1967 — Time, Work-Discipline and Industrial Capitalism", url:"http://reparti.free.fr/thompson67.pdf"},
+         {tag:"book", label:"Mumford, Technics and Civilization 1934 (clock quote)", url:"https://libquotes.com/lewis-mumford/quote/lbl2m9j"}]},
+
+    {id:"voices", num:"⑧", title:"Voices", short:"What the thinkers actually said — one line each, linked to the primary text.",
+     l1:"The canon of 'slave to the machine', in their own words.",
+     l2:[
+       {h:"Plato, c. 370 BC", p:"Writing creates forgetfulness; learners will trust external characters, not their own memory."},
+       {h:"Star, 1999", p:"Infrastructure becomes visible upon breakdown: server down, bridge washed out, power blackout."},
+       {h:"Latour, 1991", p:"Technology is society made durable."},
+       {h:"Mumford, 1934", p:"The clock, not the steam-engine, is the key-machine of the modern industrial age."},
+       {h:"Simon, 1971", p:"A wealth of information creates a poverty of attention."},
+       {h:"Bainbridge, 1983", p:"The more advanced a control system, the more crucial may be the human operator."},
+       {h:"Winner, 1986", p:"We so willingly sleepwalk through reconstituting the conditions of human existence."}
+     ],
+     l3:[{tag:"primary", label:"Plato, Phaedrus 275b", url:"https://www.perseus.tufts.edu/hopper/text?doc=Perseus%3Atext%3A1999.01.0174%3Atext%3DPhaedrus%3Apage%3D275"},
+         {tag:"paper", label:"Bainbridge 1983 — Ironies of Automation", url:"https://ckrybus.com/static/papers/Bainbridge_1983_Automatica.pdf"},
+         {tag:"essay", label:"Winner 1986 — The Whale and the Reactor", url:"https://www.ratical.org/ratville/AoS/WhaleAndReactor.pdf"},
+         {tag:"paper", label:"Simon 1971 — information-rich world / poverty of attention", url:"https://atelierdesfuturs.org/wp-content/uploads/2025/07/1971-simon.pdf"}]},
+
+    {id:"critics", num:"⑨", title:"Critics", short:"The feeling of enslavement has a structural cause. The critics' sharpest formulations — plus the honest measured counterweight.",
+     l1:"Zuboff: surveillance capitalism runs on unprecedented asymmetries of knowledge. Han: you are both the slave and the master exploiting yourself. Eubanks/Noble: algorithms outsource hard decisions about the vulnerable. Counterweight: across three large datasets, screen time explains ≤0.4% of adolescent well-being variance (Orben & Przybylski 2019); moderate use shows little harm ('digital Goldilocks'). The structural dependency is the point — not guilt.",
+     l2:[
+       {h:"Zuboff 2019", p:"'Unprecedented asymmetries in knowledge and the power that accrues to knowledge.'"},
+       {h:"Han 2014", p:"The achievement-subject freely exhausts itself in the name of freedom — 'both the slave and the master.'"},
+       {h:"Eubanks / Noble 2018", p:"High-tech tools profile, police and punish the poor; hard decisions (housing, benefits) outsourced to machines."},
+       {h:"Measured counterweight", p:"Orben & Przybylski 2019: ≤0.4% of well-being variance. Przybylski & Weinstein 2017: digital Goldilocks — moderate use not harmful."}
+     ],
+     l3:[{tag:"book", label:"Zuboff 2019 — The Age of Surveillance Capitalism", url:"https://we.riseup.net/assets/533560/Zuboff,+Shoshana.The+Age+of+Surveillance+Capitalism.2019.pdf"},
+         {tag:"study", label:"Orben & Przybylski 2019 — Nature Human Behaviour (≤0.4%)", url:"https://www.nature.com/articles/s41562-018-0506-1"},
+         {tag:"study", label:"Przybylski & Weinstein 2017 — digital Goldilocks", url:"https://www.sciencedaily.com/releases/2017/01/170113085940.htm"},
+         {tag:"review", label:"NYRB — Algorithms: the digital poorhouse (Noble, Eubanks)", url:"https://www.nybooks.com/articles/2018/06/07/algorithms-digital-poorhouse/"}]},
+
+    {id:"takeaway", num:"⑩", title:"Takeaway", short:"Dependency is a dial, not a verdict. The question was never 'are we dependent?' but 'which layers do I want to see?'",
+     l1:"Three measured steps. And per Bainbridge's ironies of automation, the fallback you never practice is the one you'll need most.",
+     l2:[
+       {h:"1 · Look one layer down", p:"Pick one daily interface and learn what's behind it — start with what holds 50.00 Hz. Awareness is the lever."},
+       {h:"2 · Keep one manual path", p:"Cash, paper timetable, a kettle without Wi-Fi — like the railway token: redundancy you can hold."},
+       {h:"3 · Ask who maintains it", p:"The invisible layers are run by identifiable people and organizations. Attention and accountability land there — not on 'the AI'."}
+     ],
+     l3:[{tag:"paper", label:"Bainbridge 1983 — Ironies of Automation", url:"https://ckrybus.com/static/papers/Bainbridge_1983_Automatica.pdf"},
+         {tag:"theory", label:"Star — infrastructure visible upon breakdown", url:"https://ti.to/bredemeyer/star_insfrastructure"}]}
+  ];
+
+  /* derive station -> threads */
+  var byId = {};
+  STATIONS.forEach(function(s){ byId[s.id] = s; s.threadIds = THREADS.filter(function(t){ return t.stations.indexOf(s.id) >= 0; }).map(function(t){ return t.id; }); });
+  var threadById = {};
+  THREADS.forEach(function(t){ threadById[t.id] = t; });
+
+  /* ================= STATE ================= */
+  var state = { view:"map", station:null, depth:2, activeThread:null, open:{} };
+
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var mapView = document.getElementById("mapView");
+  var stationView = document.getElementById("stationView");
+  var occ = document.getElementById("occ");
+
+  function pos(i, n){
+    var a = -Math.PI/2 + i * (2*Math.PI/n);
+    return { x: 500 + 300*Math.cos(a), y: 320 + 235*Math.sin(a), a: a };
+  }
+
+  /* ================= MAP (constellation) ================= */
+  function renderMap(){
+    state.view = "map";
+    stationView.style.display = "none";
+    mapView.style.display = "block";
+    occ.style.display = state.activeThread ? "block" : "none";
+    mapView.innerHTML = "";
+    var svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("viewBox", "0 0 1000 640");
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+
+    var n = STATIONS.length;
+    var P = STATIONS.map(function(s, i){ return pos(i, n); });
+
+    /* bow edges (open chain) */
+    for(var i = 0; i < n - 1; i++){
+      var ln = document.createElementNS(SVGNS, "line");
+      ln.setAttribute("x1", P[i].x); ln.setAttribute("y1", P[i].y);
+      ln.setAttribute("x2", P[i+1].x); ln.setAttribute("y2", P[i+1].y);
+      ln.setAttribute("class", "edge");
+      svg.appendChild(ln);
+    }
+
+    /* thread arcs */
+    THREADS.forEach(function(t){
+      for(var k = 0; k < t.stations.length - 1; k++){
+        var a = STATIONS.indexOf(byId[t.stations[k]]);
+        var b = STATIONS.indexOf(byId[t.stations[k+1]]);
+        var pa = P[a], pb = P[b];
+        var mx = (pa.x + pb.x)/2, my = (pa.y + pb.y)/2;
+        var dx = mx - 500, dy = my - 320;
+        var len = Math.sqrt(dx*dx + dy*dy) || 1;
+        var cx = mx + dx/len * 90, cy = my + dy/len * 90;
+        var path = document.createElementNS(SVGNS, "path");
+        path.setAttribute("d", "M" + pa.x + " " + pa.y + " Q" + cx + " " + cy + " " + pb.x + " " + pb.y);
+        path.setAttribute("class", "arc" + (state.activeThread === t.id ? " active" : ""));
+        path.setAttribute("stroke", t.color);
+        path.style.color = t.color;
+        var tt = document.createElementNS(SVGNS, "title");
+        tt.textContent = t.label;
+        path.appendChild(tt);
+        svg.appendChild(path);
+      }
+    });
+
+    /* center */
+    var ct = document.createElementNS(SVGNS, "text");
+    ct.setAttribute("x", 500); ct.setAttribute("y", 310); ct.setAttribute("class", "center-title");
+    ct.textContent = "ALREADY A NODE";
+    svg.appendChild(ct);
+    var cs = document.createElementNS(SVGNS, "text");
+    cs.setAttribute("x", 500); cs.setAttribute("y", 338); cs.setAttribute("class", "center-sub");
+    cs.textContent = "a constellation of dependencies — 10 stations, " + THREADS.length + " threads";
+    svg.appendChild(cs);
+    var ch = document.createElementNS(SVGNS, "text");
+    ch.setAttribute("x", 500); ch.setAttribute("y", 362); ch.setAttribute("class", "center-hint");
+    ch.textContent = "click a station to branch down · click a thread chip to light all its occurrences";
+    svg.appendChild(ch);
+
+    /* nodes */
+    STATIONS.forEach(function(s, i){
+      var g = document.createElementNS(SVGNS, "g");
+      var lit = state.activeThread && s.threadIds.indexOf(state.activeThread) >= 0;
+      var dim = state.activeThread && !lit;
+      g.setAttribute("class", "node" + (lit ? " lit" : "") + (dim ? " dim" : ""));
+      var c = document.createElementNS(SVGNS, "circle");
+      c.setAttribute("cx", P[i].x); c.setAttribute("cy", P[i].y); c.setAttribute("r", 30);
+      g.appendChild(c);
+      var tn = document.createElementNS(SVGNS, "text");
+      tn.setAttribute("x", P[i].x); tn.setAttribute("y", P[i].y + 5);
+      tn.textContent = s.num;
+      g.appendChild(tn);
+      var tl = document.createElementNS(SVGNS, "text");
+      tl.setAttribute("x", P[i].x);
+      var outward = Math.cos(P[i].a) >= 0 ? 1 : -1;
+      tl.setAttribute("y", P[i].y + (P[i].a > -Math.PI/2 && P[i].a < Math.PI/2 ? 52 : -42));
+      tl.setAttribute("text-anchor", "middle");
+      tl.setAttribute("class", "lbl");
+      tl.textContent = s.title;
+      g.appendChild(tl);
+      var tip = document.createElementNS(SVGNS, "title");
+      tip.textContent = s.title + " — " + s.short;
+      g.appendChild(tip);
+      g.addEventListener("click", function(){ openStation(s.id); });
+      svg.appendChild(g);
+    });
+
+    mapView.appendChild(svg);
+    renderOcc();
+  }
+
+  function renderOcc(){
+    if(!state.activeThread){ occ.style.display = "none"; return; }
+    var t = threadById[state.activeThread];
+    occ.style.display = "block";
+    occ.innerHTML = "<b style='color:" + t.color + "'>" + t.label + "</b> appears at: ";
+    t.stations.forEach(function(sid){
+      var b = document.createElement("button");
+      b.textContent = byId[sid].num + " " + byId[sid].title;
+      b.addEventListener("click", function(){ openStation(sid); });
+      occ.appendChild(b);
+    });
+  }
+
+  /* ================= STATION VIEW ================= */
+  function layerOpen(sid, lv){
+    var o = state.open[sid];
+    if(o && o[lv] !== undefined) return o[lv];
+    return lv <= state.depth;
+  }
+
+  function renderStation(){
+    var s = byId[state.station];
+    state.view = "station";
+    mapView.style.display = "none";
+    occ.style.display = "none";
+    stationView.style.display = "block";
+
+    var idx = STATIONS.indexOf(s);
+    var prev = STATIONS[idx - 1], next = STATIONS[idx + 1];
+    var related = [];
+    s.threadIds.forEach(function(tid){
+      threadById[tid].stations.forEach(function(sid){
+        if(sid !== s.id && related.indexOf(byId[sid]) < 0) related.push(byId[sid]);
+      });
+    });
+
+    var html = "";
+    html += "<div class='crumbs'><button id='backBtn'>← constellation</button> &nbsp; map / " + s.num + " " + s.title + "</div>";
+    html += "<div class='st-head'><div class='eyebrow' style='font-size:12px;letter-spacing:2.5px;text-transform:uppercase;color:var(--accent);font-weight:700;'>station " + s.num + " of ⑩</div>";
+    html += "<h1>" + s.title + "</h1><p class='short'>" + s.short + "</p>";
+    html += "<div class='chips'>";
+    s.threadIds.forEach(function(tid){
+      var t = threadById[tid];
+      html += "<button class='chip' data-thread='" + tid + "' style='border-color:" + t.color + "66; color:" + t.color + "'>" + t.label + "</button>";
+    });
+    html += "</div></div>";
+
+    html += "<div class='st-grid'><aside class='side'><h3>Side branches</h3>";
+    if(prev) html += "<button data-go='" + prev.id + "'>← " + prev.num + " " + prev.title + "<small>previous on the bow</small></button>";
+    if(next) html += "<button data-go='" + next.id + "'>" + next.num + " " + next.title + " →<small>next on the bow</small></button>";
+    related.forEach(function(r){
+      var shared = r.threadIds.filter(function(x){ return s.threadIds.indexOf(x) >= 0; }).map(function(x){ return threadById[x].label; }).join(", ");
+      html += "<button data-go='" + r.id + "'>" + r.num + " " + r.title + "<small>via thread: " + shared + "</small></button>";
+    });
+    html += "</aside>";
+
+    html += "<div class='layers'>";
+    html += layerHtml(s, 1, "L1 · hook", "<p>" + s.l1 + "</p>");
+    html += layerHtml(s, 2, "L2 · rooms", s.l2.map(function(it){
+      return "<div class='l2item'><h4>" + it.h + "</h4><p>" + it.p + "</p></div>";
+    }).join(""), "l2grid");
+    html += layerHtml(s, 3, "L3 · sources", "<ul class='l3list'>" + s.l3.map(function(it){
+      return "<li><span class='tag'>" + it.tag + "</span><a href='" + it.url + "' target='_blank' rel='noopener'>" + it.label + " ↗</a></li>";
+    }).join("") + "</ul>");
+    html += "</div></div>";
+
+    html += "<div class='st-nav'>";
+    html += "<button id='prevBtn'>" + (prev ? "← " + prev.num + " " + prev.title : "← constellation") + "</button>";
+    html += "<button id='nextBtn'>" + (next ? next.num + " " + next.title + " →" : "constellation →") + "</button>";
+    html += "</div>";
+
+    stationView.innerHTML = html;
+
+    /* wire events */
+    document.getElementById("backBtn").addEventListener("click", renderMap);
+    var pb = document.getElementById("prevBtn"), nb = document.getElementById("nextBtn");
+    if(prev) pb.addEventListener("click", function(){ openStation(prev.id); }); else pb.addEventListener("click", renderMap);
+    if(next) nb.addEventListener("click", function(){ openStation(next.id); }); else nb.addEventListener("click", renderMap);
+    stationView.querySelectorAll("[data-go]").forEach(function(b){
+      b.addEventListener("click", function(){ openStation(b.getAttribute("data-go")); });
+    });
+    stationView.querySelectorAll("[data-thread]").forEach(function(b){
+      b.addEventListener("click", function(){
+        state.activeThread = b.getAttribute("data-thread");
+        renderChips(); renderMap();
+      });
+    });
+    stationView.querySelectorAll(".layer > header").forEach(function(h){
+      h.addEventListener("click", function(){
+        var layer = h.parentElement;
+        var lv = parseInt(layer.getAttribute("data-lv"), 10);
+        if(!state.open[s.id]) state.open[s.id] = {};
+        state.open[s.id][lv] = !layer.classList.contains("open");
+        layer.classList.toggle("open");
+        layer.classList.toggle("closed");
+      });
+    });
+    stationView.scrollTop = 0;
+  }
+
+  function layerHtml(s, lv, label, innerHtml, wrapClass){
+    var open = layerOpen(s.id, lv);
+    return "<section class='layer " + (open ? "open" : "closed") + "' data-lv='" + lv + "'>" +
+      "<header><span class='lv'>" + label + "</span><span class='tw'>▾</span></header>" +
+      "<div class='body'>" + (wrapClass ? "<div class='" + wrapClass + "'>" + innerHtml + "</div>" : innerHtml) + "</div>" +
+    "</section>";
+  }
+
+  function openStation(id){
+    state.station = id;
+    renderStation();
+  }
+
+  /* ================= CHIPS + DEPTH ================= */
+  function renderChips(){
+    var chips = document.getElementById("chips");
+    chips.innerHTML = "";
+    THREADS.forEach(function(t){
+      var b = document.createElement("button");
+      b.className = "chip" + (state.activeThread === t.id ? " on" : "");
+      b.textContent = t.label;
+      if(state.activeThread === t.id){ b.style.background = t.color; }
+      else { b.style.borderColor = t.color + "66"; b.style.color = t.color; }
+      b.addEventListener("click", function(){
+        state.activeThread = (state.activeThread === t.id) ? null : t.id;
+        renderChips();
+        if(state.view === "map"){ renderMap(); } else { renderMap(); }
+      });
+      chips.appendChild(b);
+    });
+  }
+
+  var depth = document.getElementById("depth");
+  var depthLabel = document.getElementById("depthLabel");
+  var depthNames = {1:"1 · hooks", 2:"2 · rooms", 3:"3 · sources"};
+  depth.addEventListener("input", function(){
+    state.depth = parseInt(depth.value, 10);
+    depthLabel.textContent = depthNames[state.depth];
+    if(state.view === "station" && state.station){
+      /* auto-open layers up to depth, close above */
+      var s = state.station;
+      if(!state.open[s]) state.open[s] = {};
+      [1,2,3].forEach(function(lv){
+        if(lv <= state.depth) state.open[s][lv] = true;
+        else if(state.open[s][lv] !== false && lv > state.depth) state.open[s][lv] = false;
+      });
+      renderStation();
+    }
+  });
+
+  /* keyboard */
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Escape" && state.view === "station"){ renderMap(); return; }
+    if(state.view === "station" && state.station){
+      var idx = STATIONS.indexOf(byId[state.station]);
+      if(e.key === "ArrowRight" && idx < STATIONS.length - 1) openStation(STATIONS[idx+1].id);
+      if(e.key === "ArrowLeft" && idx > 0) openStation(STATIONS[idx-1].id);
+      if(e.key === "+" || e.key === "="){ depth.value = Math.min(3, state.depth + 1); depth.dispatchEvent(new Event("input")); }
+      if(e.key === "-"){ depth.value = Math.max(1, state.depth - 1); depth.dispatchEvent(new Event("input")); }
+    }
+  });
+
+  renderChips();
+  renderMap();
+})();
+</script>
+</body>
+</html>
