@@ -1,0 +1,840 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Already a Node — how deep the dependency runs</title>
+<style>
+  :root{
+    --bg:#0a0e14; --bg2:#0d1420; --panel:#111a29; --panel2:#15202f;
+    --ink:#e9eff8; --dim:#8fa1b8; --faint:#5c6b80;
+    --power:#ffd166; --chip:#06d6a0; --soft:#4cc9f0; --ai:#c77dff;
+    --bad:#ef476f; --line:#22314a; --accent:#ffd166;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    background:radial-gradient(1200px 600px at 70% -10%, #14213a55, transparent), var(--bg);
+    color:var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height:1.6; overflow-x:hidden;
+  }
+  ::selection{background:#ffd16644;}
+  a{color:var(--soft); text-decoration:none;}
+  a:hover{text-decoration:underline;}
+
+  /* ---------- nav ---------- */
+  nav{
+    position:sticky; top:0; z-index:50; backdrop-filter:blur(10px);
+    background:#0a0e14cc; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:18px; padding:10px 22px; flex-wrap:wrap;
+  }
+  nav .brand{font-weight:700; letter-spacing:.4px; color:var(--accent); white-space:nowrap;}
+  nav .links{display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--dim);}
+  nav .links a{color:var(--dim);} nav .links a:hover{color:var(--ink); text-decoration:none;}
+  nav .status{margin-left:auto; font-size:12px; color:var(--dim); display:flex; align-items:center; gap:8px; white-space:nowrap;}
+  .dot{width:9px; height:9px; border-radius:50%; background:#2ecc71; box-shadow:0 0 8px #2ecc71; transition:all .4s;}
+  .dot.off{background:var(--bad); box-shadow:0 0 10px var(--bad);}
+
+  /* ---------- layout ---------- */
+  main{max-width:1080px; margin:0 auto; padding:0 22px 90px;}
+  section{margin-top:96px; scroll-margin-top:80px;}
+  .eyebrow{font-size:12px; letter-spacing:2.5px; text-transform:uppercase; color:var(--accent); font-weight:700;}
+  h1{font-size:clamp(34px, 6vw, 62px); line-height:1.08; margin:14px 0 18px; letter-spacing:-.5px;}
+  h2{font-size:clamp(26px, 4vw, 40px); line-height:1.15; margin:10px 0 14px; letter-spacing:-.3px;}
+  h3{font-size:19px; margin-bottom:6px;}
+  .lead{color:var(--dim); font-size:clamp(16px, 2vw, 19px); max-width:760px;}
+  .panel{background:linear-gradient(180deg, var(--panel), var(--bg2)); border:1px solid var(--line); border-radius:16px; padding:26px;}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:18px;}
+  @media (max-width:820px){ .grid2{grid-template-columns:1fr;} }
+
+  /* ---------- hero ---------- */
+  header.hero{min-height:78vh; display:flex; flex-direction:column; justify-content:center; padding-top:40px;}
+  .hero h1 em{font-style:normal; color:var(--accent);}
+  .hero h1 .ai{color:var(--ai);}
+  .chip-live{
+    display:inline-flex; align-items:center; gap:10px; margin-top:26px;
+    border:1px solid var(--line); background:var(--panel); border-radius:999px;
+    padding:8px 16px; font-size:13.5px; color:var(--dim); width:fit-content;
+  }
+  .chip-live b{color:var(--power); font-variant-numeric:tabular-nums;}
+  .scroll-hint{margin-top:44px; color:var(--faint); font-size:12.5px; letter-spacing:2px; text-transform:uppercase;}
+
+  /* ---------- badges ---------- */
+  .badge{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:1px; padding:2px 8px; border-radius:999px; border:1px solid; text-transform:uppercase;}
+  .b-direct{color:var(--soft); border-color:#4cc9f066;}
+  .b-indirect{color:var(--ai); border-color:#c77dff66;}
+  .b-me{color:var(--dim); border-color:#8fa1b855;}
+  .b-society{color:var(--chip); border-color:#06d6a066;}
+  .l-power{color:var(--power); border-color:#ffd16655;}
+  .l-chip{color:var(--chip); border-color:#06d6a055;}
+  .l-soft{color:var(--soft); border-color:#4cc9f055;}
+  .l-ai{color:var(--ai); border-color:#c77dff55;}
+  .badges{display:flex; gap:6px; flex-wrap:wrap;}
+
+  /* ---------- matrix ---------- */
+  .matrix{
+    display:grid; grid-template-columns:120px 1fr 1fr; gap:10px; margin-top:34px;
+  }
+  .axcol, .axrow{
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    font-size:11px; font-weight:700; letter-spacing:1.6px; color:var(--faint); text-transform:uppercase;
+  }
+  .axrow{writing-mode:horizontal-tb;}
+  .quad{
+    text-align:left; cursor:pointer; border:1px solid var(--line); background:var(--panel);
+    color:var(--ink); border-radius:14px; padding:18px; min-height:120px; font:inherit;
+    transition:border-color .2s, transform .2s, background .2s; position:relative;
+  }
+  .quad:hover{transform:translateY(-2px); border-color:#3a4f74;}
+  .quad.sel{border-color:var(--accent); background:linear-gradient(180deg,#1a2436,#121b2b); box-shadow:0 0 0 1px var(--accent) inset;}
+  .quad h4{font-size:16px; margin-bottom:4px;}
+  .quad p{font-size:12.5px; color:var(--dim);}
+  .quad .count{position:absolute; top:14px; right:16px; font-size:11px; color:var(--faint);}
+  .xlabel{display:flex; justify-content:space-between; margin-top:10px; font-size:11px; letter-spacing:1.6px; color:var(--faint); text-transform:uppercase; padding-left:130px;}
+  .detail{margin-top:22px;}
+  .detail ul{list-style:none; margin-top:14px; display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+  @media (max-width:820px){ .detail ul{grid-template-columns:1fr;} .matrix{grid-template-columns:90px 1fr 1fr;} .xlabel{padding-left:100px;} }
+  .detail li{background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:14px 16px;}
+  .detail li .t{display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:600; font-size:14.5px; margin-bottom:6px;}
+  .detail li .w{font-size:13px; color:var(--dim);}
+  .detail li .w b{color:var(--bad); font-weight:600;}
+
+  /* ---------- timeline ---------- */
+  .filters{display:flex; gap:8px; margin:22px 0 26px; flex-wrap:wrap;}
+  .filters button{
+    font:inherit; font-size:12.5px; cursor:pointer; color:var(--dim);
+    background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 14px;
+  }
+  .filters button.on{color:#0a0e14; background:var(--accent); border-color:var(--accent); font-weight:700;}
+  ol.tl{list-style:none; position:relative; padding-left:26px;}
+  ol.tl::before{content:""; position:absolute; left:7px; top:6px; bottom:6px; width:2px; background:linear-gradient(var(--power), var(--soft), var(--ai)); opacity:.5;}
+  ol.tl li{position:relative; margin-bottom:16px;}
+  ol.tl li::before{
+    content:""; position:absolute; left:-25px; top:8px; width:12px; height:12px; border-radius:50%;
+    background:var(--bg); border:2px solid var(--soft);
+  }
+  ol.tl li.ind::before{border-color:var(--ai);}
+  .tl-card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px; display:flex; gap:16px; align-items:flex-start;}
+  .tl-time{font-variant-numeric:tabular-nums; font-weight:700; color:var(--accent); min-width:52px; font-size:14px; padding-top:2px;}
+  .tl-body h4{font-size:15px; margin-bottom:4px;}
+  .tl-body p{font-size:13.5px; color:var(--dim); margin-top:6px;}
+  .tl-card.hide{display:none;}
+
+  /* ---------- cascade ---------- */
+  .switch-row{display:flex; align-items:center; gap:14px; margin:24px 0 8px;}
+  .switch{position:relative; width:64px; height:32px; flex:none;}
+  .switch input{opacity:0; width:100%; height:100%; position:absolute; cursor:pointer; margin:0; z-index:2;}
+  .track{position:absolute; inset:0; background:#1c2941; border:1px solid var(--line); border-radius:999px; transition:background .3s;}
+  .thumb{position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#2ecc71; transition:all .3s; box-shadow:0 0 8px #2ecc7188;}
+  .switch input:checked + .track{background:#4a1626;}
+  .switch input:checked ~ .thumb{left:35px; background:var(--bad); box-shadow:0 0 10px var(--bad);}
+  .switch-label{font-size:14px; color:var(--dim);}
+  .switch-label b{color:var(--ink);}
+  ol.cascade{list-style:none; margin-top:18px; display:grid; gap:12px;}
+  ol.cascade li{
+    display:flex; gap:18px; align-items:baseline; background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; padding:16px 18px; transition:all .5s; opacity:.55;
+  }
+  ol.cascade li .when{flex:none; width:130px; font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--faint);}
+  ol.cascade li h4{font-size:15px; margin-bottom:3px;}
+  ol.cascade li p{font-size:13.5px; color:var(--dim);}
+  ol.cascade li.hit{opacity:1; border-color:#ef476f88; background:linear-gradient(90deg, #2a1220, var(--panel));}
+  ol.cascade li.hit .when{color:var(--bad);}
+
+  /* ---------- gauge ---------- */
+  .gauge-wrap{display:flex; gap:28px; align-items:center; flex-wrap:wrap; margin-top:20px;}
+  svg.gauge{width:280px; max-width:100%;}
+  .gauge-note{flex:1; min-width:240px; font-size:14px; color:var(--dim);}
+  .gauge-note b{color:var(--ink);}
+  #freqRead{fill:var(--ink); font-size:20px; font-weight:700; font-variant-numeric:tabular-nums;}
+  #freqState{fill:var(--faint); font-size:10px; letter-spacing:2px;}
+  button.action{
+    font:inherit; cursor:pointer; margin-top:14px; background:transparent; color:var(--bad);
+    border:1px solid #ef476f66; border-radius:10px; padding:9px 16px; font-size:13.5px; font-weight:600;
+  }
+  button.action:hover{background:#ef476f22;}
+  .ticks text{fill:var(--faint); font-size:9px;}
+
+  /* ---------- train ---------- */
+  .mode-btns{display:flex; gap:8px; margin:20px 0; flex-wrap:wrap;}
+  .mode-btns button{
+    font:inherit; font-size:13px; cursor:pointer; border-radius:10px; padding:8px 16px;
+    background:var(--panel); color:var(--dim); border:1px solid var(--line);
+  }
+  .mode-btns button.on{background:var(--soft); color:#06121c; font-weight:700; border-color:var(--soft);}
+  .railbox{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px; overflow:hidden;}
+  svg.rail{width:100%; height:auto; display:block;}
+  .rail .track{stroke:#3a4f74; stroke-width:4;}
+  .rail .station{fill:var(--bg); stroke:var(--dim); stroke-width:2;}
+  .rail .st-label{fill:var(--dim); font-size:11px;}
+  .rail .sig-post{stroke:var(--faint); stroke-width:3;}
+  .rail .sig-head{fill:#2ecc71; transition:fill .3s;}
+  .rail.manual .sig-head{fill:#3a2b12; stroke:var(--power); stroke-width:1.5;}
+  .rail .train{fill:var(--soft);}
+  .rail.auto .train{animation:run 7s linear infinite;}
+  .rail.manual .train{animation:run 22s linear infinite;}
+  @keyframes run{from{transform:translateX(0);} to{transform:translateX(430px);}}
+  .rail .big-label{fill:var(--ink); font-size:15px; font-weight:700;}
+  .rail .sub-label{fill:var(--dim); font-size:11.5px;}
+  .rail-cards{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:16px;}
+  @media (max-width:820px){.rail-cards{grid-template-columns:1fr;}}
+  .rail-cards .rc{background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:16px 18px; font-size:13.5px; color:var(--dim);}
+  .rail-cards .rc h4{margin-bottom:6px; color:var(--ink); font-size:14.5px;}
+  .rail-cards .rc ul{margin-left:18px;}
+
+  /* ---------- people network ---------- */
+  svg.net{width:100%; height:auto; display:block; background:var(--panel); border:1px solid var(--line); border-radius:16px; margin-top:24px;}
+  svg.net .edge{stroke:#2c3d5c; stroke-width:1.5; stroke-dasharray:5 6; animation:flow 3s linear infinite;}
+  @keyframes flow{to{stroke-dashoffset:-22;}}
+  svg.net .node circle{fill:var(--panel2); stroke:var(--soft); stroke-width:2; transition:all .2s;}
+  svg.net .node.human circle{stroke:var(--power);}
+  svg.net .node.me circle{fill:var(--accent); stroke:var(--accent);}
+  svg.net .node text{fill:var(--ink); font-size:12px; text-anchor:middle;}
+  svg.net .node:hover circle{stroke:#fff; stroke-width:3;}
+
+  /* ---------- takeaway ---------- */
+  .steps{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:26px;}
+  @media (max-width:820px){.steps{grid-template-columns:1fr;}}
+  .step{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px;}
+  .step .n{font-size:26px; font-weight:800; color:var(--accent);}
+  .step h4{margin:8px 0 6px; font-size:16px;}
+  .step p{font-size:13.5px; color:var(--dim);}
+  footer{margin-top:110px; border-top:1px solid var(--line); padding-top:26px; color:var(--faint); font-size:12.5px;}
+
+  /* ---------- epigraph, quotes, cases ---------- */
+  blockquote.epigraph{border-left:3px solid var(--accent); padding:6px 0 6px 16px; margin:18px 0 0; color:var(--dim); font-size:15px; font-style:italic;}
+  blockquote.epigraph b{color:var(--ink); font-style:normal;}
+  blockquote.epigraph a{color:var(--soft); font-style:normal;}
+  .quotes{display:grid; grid-template-columns:repeat(auto-fit, minmax(280px,1fr)); gap:14px; margin-top:26px;}
+  .qcard{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; display:flex; flex-direction:column; gap:10px;}
+  .qcard blockquote{font-size:15.5px; line-height:1.5; color:var(--ink);}
+  .qcard figcaption{font-size:12.5px; color:var(--faint); margin-top:auto; line-height:1.5;}
+  .qcard figcaption a{color:var(--soft);}
+  .case h4{font-size:15px; margin:8px 0 6px;}
+  .case p{font-size:13.5px; color:var(--dim);}
+  .case p b{color:var(--ink);}
+  .case .src{font-size:12px; margin-top:10px; display:block;}
+  .case .src a{color:var(--soft);}
+
+  /* ---------- reveal ---------- */
+  .reveal{opacity:0; transform:translateY(26px); transition:opacity .7s ease, transform .7s ease;}
+  .reveal.in{opacity:1; transform:none;}
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="brand">◉ ALREADY A NODE</span>
+  <div class="links">
+    <a href="#panic">The Panic</a>
+    <a href="#map">The Map</a>
+    <a href="#day">24 Hours</a>
+    <a href="#plug">Pull the Plug</a>
+    <a href="#grid">The Grid</a>
+    <a href="#trains">Trains</a>
+    <a href="#people">People</a>
+    <a href="#voices">Voices</a>
+    <a href="#critics">Critics</a>
+    <a href="#takeaway">Takeaway</a>
+  </div>
+  <div class="status"><span class="dot" id="gridDot"></span><span id="gridStatus">grid: ON · <b style="color:var(--power)" id="navFreq">50.00</b> Hz</span></div>
+</nav>
+
+<main>
+
+  <!-- ================= HERO ================= -->
+  <header class="hero">
+    <div class="eyebrow">A field guide to the dependency you already live in</div>
+    <h1>You're not becoming a <em>slave to AI</em>.<br/>You already live <span class="ai">inside the machine</span>.</h1>
+    <p class="lead">
+      Not a manifesto. A map. Electricity, computers, software and AI are not new layers of bondage —
+      they are the latest layers of a dependency that has been there since the light switch.
+      This page shows where you actually touch these layers in a normal day,
+      and where they carry you without you noticing.
+    </p>
+    <div class="chip-live">
+      <span class="dot" id="heroDot"></span>
+      Right now, somewhere in the control system: <b id="heroFreq">50.00 Hz</b> — held there, every second, by computers.
+    </div>
+    <div class="scroll-hint">Scroll — the panic is older than you think ↓</div>
+  </header>
+
+  <!-- ================= THE PANIC TIMELINE ================= -->
+  <section id="panic" class="reveal">
+    <div class="eyebrow">A 2,400-year-old sentence</div>
+    <h2>Every era thinks it's the first</h2>
+    <p class="lead">
+      "We're slaves to the machine" is not a new thought. It is the same sentence, reprinted by every generation
+      about its own newest technology — and every time, the counter-evidence arrived later. Scroll the panic:
+    </p>
+    <ol class="tl" id="panicTl" style="margin-top:26px;"></ol>
+    <p style="margin-top:18px; font-size:13.5px; color:var(--dim);">
+      Reading: the fear recurs because each new layer really does hide the one below it — new technology tends to
+      shift the role of the old rather than replace it
+      (<a href="https://direct.mit.edu/books/book/2763/The-Myth-of-the-Paperless-Office" target="_blank" rel="noopener">Sellen &amp; Harper, The Myth of the Paperless Office, 2001 ↗</a>).
+      The 2025 entry is still being written.
+    </p>
+  </section>
+
+  <!-- ================= VOICES ================= -->
+  <section id="voices" class="reveal">
+    <div class="eyebrow">Voices worth quoting</div>
+    <h2>What the thinkers actually said</h2>
+    <div class="quotes">
+      <figure class="qcard"><blockquote>"…this discovery of yours will create forgetfulness in the learners' souls, because they will not use their memories; they will trust to the external written characters…"</blockquote><figcaption>— Plato, Phaedrus 275b, c. 370 BC · <a href="https://www.perseus.tufts.edu/hopper/text?doc=Perseus%3Atext%3A1999.01.0174%3Atext%3DPhaedrus%3Apage%3D275" target="_blank" rel="noopener">primary text ↗</a></figcaption></figure>
+      <figure class="qcard"><blockquote>"Infrastructure becomes visible upon breakdown: the server is down, the bridge washes out, there is a power blackout."</blockquote><figcaption>— Susan Leigh Star, The Ethnography of Infrastructure, 1999 · <a href="https://ti.to/bredemeyer/star_insfrastructure" target="_blank" rel="noopener">quote ↗</a> · <a href="https://journals.sagepub.com/doi/10.1177/00027649921955326" target="_blank" rel="noopener">article ↗</a></figcaption></figure>
+      <figure class="qcard"><blockquote>"Technology is society made durable."</blockquote><figcaption>— Bruno Latour, 1991 · <a href="https://www.semanticscholar.org/paper/Technology-is-Society-Made-Durable-Latour/18adb4aa61f05451c454f22f61cab1743e4cc63b" target="_blank" rel="noopener">source ↗</a></figcaption></figure>
+      <figure class="qcard"><blockquote>"The clock, not the steam-engine, is the key-machine of the modern industrial age."</blockquote><figcaption>— Lewis Mumford, Technics and Civilization, 1934 · <a href="https://libquotes.com/lewis-mumford/quote/lbl2m9j" target="_blank" rel="noopener">quote ↗</a></figcaption></figure>
+      <figure class="qcard"><blockquote>"A wealth of information creates a poverty of attention."</blockquote><figcaption>— Herbert A. Simon, 1971 · <a href="https://atelierdesfuturs.org/wp-content/uploads/2025/07/1971-simon.pdf" target="_blank" rel="noopener">paper ↗</a></figcaption></figure>
+      <figure class="qcard"><blockquote>"The more advanced a control system is, the more crucial may be the contribution of the human operator."</blockquote><figcaption>— Lisanne Bainbridge, "Ironies of Automation," 1983 · <a href="https://ckrybus.com/static/papers/Bainbridge_1983_Automatica.pdf" target="_blank" rel="noopener">paper ↗</a></figcaption></figure>
+      <figure class="qcard"><blockquote>"We so willingly sleepwalk through the process of reconstituting the conditions of human existence."</blockquote><figcaption>— Langdon Winner, The Whale and the Reactor, 1986 · <a href="https://www.ratical.org/ratville/AoS/WhaleAndReactor.pdf" target="_blank" rel="noopener">essay ↗</a></figcaption></figure>
+    </div>
+  </section>
+
+  <!-- ================= THE MAP ================= -->
+  <section id="map" class="reveal">
+    <div class="eyebrow">Two axes, four rooms</div>
+    <h2>The map: scope × visibility</h2>
+    <p class="lead">
+      One axis is <b>scope</b>: from the caveman doing everything himself, to the whole of society.
+      The other is <b>visibility</b>: things you touch directly, versus things that only act on you indirectly.
+      Dependency lives mostly in the bottom-right room. Click a room to look inside.
+    </p>
+
+    <div class="matrix">
+      <div class="corner"></div>
+      <div class="axcol">◀ You touch it</div>
+      <div class="axcol">You never see it ▶</div>
+
+      <div class="axrow">Just<br/>me</div>
+      <button class="quad" data-q="meDirect"><span class="count"></span><h4>My hand on it</h4><p>Interfaces I use on purpose.</p></button>
+      <button class="quad" data-q="meIndirect"><span class="count"></span><h4>My invisible daily bread</h4><p>I only consume the result.</p></button>
+
+      <div class="axrow">Whole<br/>society</div>
+      <button class="quad" data-q="societyDirect"><span class="count"></span><h4>Public buttons I push</h4><p>Systems answer me directly.</p></button>
+      <button class="quad" data-q="societyIndirect"><span class="count"></span><h4>The invisible backbone</h4><p>Nobody touches it. Everything touches it.</p></button>
+    </div>
+    <div class="xlabel"><span>direct interface</span><span>indirect dependency</span></div>
+
+    <div class="panel detail" id="quadDetail"></div>
+  </section>
+
+  <!-- ================= 24 HOURS ================= -->
+  <section id="day" class="reveal">
+    <div class="eyebrow">A normal day, layers made visible</div>
+    <h2>24 hours, with the hidden layers switched on</h2>
+    <p class="lead">Same day you already live. The only difference: each moment is tagged with what actually makes it work.</p>
+    <div class="filters" id="filters">
+      <button data-f="all" class="on">All</button>
+      <button data-f="direct">Direct interface</button>
+      <button data-f="indirect">Indirect only</button>
+      <button data-f="ai">Where AI is involved</button>
+    </div>
+    <ol class="tl" id="tl"></ol>
+  </section>
+
+  <!-- ================= PULL THE PLUG ================= -->
+  <section id="plug" class="reveal">
+    <div class="eyebrow">A thought experiment</div>
+    <h2>Pull the plug</h2>
+    <p class="lead">
+      Not "AI off" — everything off. Flip the switch and watch what a modern day collapses into, layer by layer.
+      Your own solar panel and battery would keep your lights on. Almost everything else still belongs to the big machine.
+    </p>
+    <div class="panel">
+      <div class="switch-row">
+        <label class="switch">
+          <input type="checkbox" id="gridSwitch" />
+          <span class="track"></span>
+          <span class="thumb"></span>
+        </label>
+        <span class="switch-label"><b>Power grid:</b> <span id="gridLabel">ON</span> — flip to simulate a blackout</span>
+      </div>
+      <ol class="cascade" id="cascade"></ol>
+    </div>
+  </section>
+
+  <!-- ================= THE GRID ================= -->
+  <section id="grid" class="reveal">
+    <div class="eyebrow">Scope: society · Visibility: indirect</div>
+    <h2>How the grid works — and where the computers are</h2>
+    <p class="lead">
+      The European AC grid is one synchronized machine: every generator spins at exactly
+      <b>50.00 times per second</b>, and generation must equal consumption at every instant.
+      The "stroke" of the grid is not the wires. It is control software reacting in milliseconds.
+    </p>
+    <blockquote class="epigraph">"Infrastructure becomes visible upon breakdown: the server is down, the bridge washes out, there is a <b>power blackout</b>." — Susan Leigh Star, 1999 (<a href="https://ti.to/bredemeyer/star_insfrastructure" target="_blank" rel="noopener">source ↗</a>)</blockquote>
+    <div class="grid2" style="margin-top:26px;">
+      <div class="panel">
+        <h3>The control stack</h3>
+        <ul style="margin:10px 0 0 18px; color:var(--dim); font-size:14px; display:grid; gap:8px;">
+          <li><b style="color:var(--power)">Primary control</b> — milliseconds: digital governors hold frequency.</li>
+          <li><b style="color:var(--soft)">Secondary control</b> — seconds to minutes: automatic generation control rebalances regions.</li>
+          <li><b style="color:var(--chip)">Protection relays</b> — trip lines in milliseconds to stop cascades.</li>
+          <li><b style="color:var(--ai)">Forecasting</b> — ML predicts load, wind and solar hours ahead.</li>
+          <li><b style="color:var(--soft)">Dispatch & markets</b> — optimization software schedules plants and prices.</li>
+          <li><b style="color:var(--power)">The numbers</b> — one synchronous grid at <b>50 Hz</b> across continental Europe incl. Switzerland (Swissgrid control area); primary reserves act within <b>seconds</b>; frequency held ~<b>49.8–50.2 Hz</b>; SCADA/EMS have run grids since the 1960s (<a href="https://www.swissgrid.ch/de/home/operation/regulation/grid-stability.html" target="_blank" rel="noopener">Swissgrid ↗</a>, <a href="https://www.entsoe.eu/Documents/SOC%20documents/RGCE_SPD_frequency_stability_criteria_v10.pdf" target="_blank" rel="noopener">ENTSO-E criteria ↗</a>, <a href="https://electricenergyonline.com/energy/magazine/491/article/A-Brief-History-of-Electric-Utility-Automation-Systems.html" target="_blank" rel="noopener">SCADA history ↗</a>).</li>
+        </ul>
+        <p style="margin-top:14px; font-size:13.5px; color:var(--dim);">
+          All of it runs through SCADA / EMS — the grid's nervous system. Without computers you would need
+          enormous spinning reserve and phone-based manual dispatch. In practice: frequency drifts,
+          relays trip one by one, and the grid tears itself apart.
+        </p>
+        <button class="action" id="tripBtn">Simulate: automation fails</button>
+      </div>
+      <div class="panel">
+        <h3>Live frequency (simulated)</h3>
+        <div class="gauge-wrap">
+          <svg class="gauge" viewBox="0 0 240 160">
+            <path d="M20 130 A100 100 0 0 1 220 130" fill="none" stroke="#22314a" stroke-width="14" stroke-linecap="round"/>
+            <g class="ticks" id="ticks"></g>
+            <line id="needle" x1="120" y1="130" x2="120" y2="48" stroke="#ffd166" stroke-width="3.5" stroke-linecap="round" style="transform-origin:120px 130px; transition:transform .5s cubic-bezier(.6,-.3,.4,1.4);"/>
+            <circle cx="120" cy="130" r="7" fill="#ffd166"/>
+            <text id="freqRead" x="120" y="152" text-anchor="middle">50.00 Hz</text>
+            <text id="freqState" x="120" y="24" text-anchor="middle">STABLE · AUTOMATIC CONTROL ACTIVE</text>
+          </svg>
+          <div class="gauge-note" id="gaugeNote">
+            Normal operation: automatic control keeps the needle within
+            <b>±0.05 Hz of 50.00</b>. This is what "the power is on" actually means.
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:18px;">
+      <div class="panel case">
+        <div class="eyebrow" style="color:var(--bad);">Case file · 14 Aug 2003</div>
+        <h4>Northeast blackout — 55 million people, and a software bug</h4>
+        <p>A cascading failure across the US Northeast and Ontario. The US-Canada task force found the cascade was enabled by a <b>failed alarm software</b> in FirstEnergy's control room: operators never saw the warnings that would have stopped it. The grid's safety was only as good as its software that day.</p>
+        <span class="src"><a href="https://www.nerc.com/globalassets/our-work/reports/event-reports/august_2003_blackout_final_report.pdf" target="_blank" rel="noopener">NERC/DOE final report (PDF) ↗</a> · <a href="https://en.wikipedia.org/wiki/Northeast_blackout_of_2003" target="_blank" rel="noopener">overview ↗</a></span>
+      </div>
+      <div class="panel case">
+        <div class="eyebrow" style="color:var(--bad);">Case file · 28 Apr 2025</div>
+        <h4>Iberian Peninsula blackout — the ENTSO-E final word (2026)</h4>
+        <p>Spain and Portugal went dark. The expert panel's final report lists multiple interacting factors: oscillations, gaps in voltage and reactive-power control, rapid disconnection of inverter-based (renewable) generation, and <b>declining synchronous inertia</b>. Lesson: grid stability is a control-system property, not just copper.</p>
+        <span class="src"><a href="https://www.entsoe.eu/news/2026/03/20/entso-e-publishes-expert-panel-final-report-on-28-april-2025-blackout-in-spain-and-portugal/" target="_blank" rel="noopener">ENTSO-E final report announcement ↗</a> · <a href="https://en.wikipedia.org/wiki/2025_Iberian_Peninsula_blackout" target="_blank" rel="noopener">overview ↗</a></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TRAINS ================= -->
+  <section id="trains" class="reveal">
+    <div class="eyebrow">Scope: society · Visibility: indirect</div>
+    <h2>Public transport without computers</h2>
+    <p class="lead">
+      Trains don't run on rails and wheels. They run on computers deciding, every second,
+      which train may enter which section of track. Switch the signaling mode and watch the same line change character.
+    </p>
+    <div class="mode-btns" id="railModes">
+      <button data-m="auto" class="on">Computer-controlled rail (today)</button>
+      <button data-m="manual">Manual operation (no computers)</button>
+    </div>
+    <div class="railbox">
+      <svg class="rail auto" id="railSvg" viewBox="0 0 660 190">
+        <line class="track" x1="30" y1="120" x2="630" y2="120"/>
+        <line class="track" x1="30" y1="128" x2="630" y2="128" style="stroke-width:2;"/>
+        <!-- stations -->
+        <g>
+          <circle class="station" cx="70" cy="124" r="6"/><text class="st-label" x="70" y="150" text-anchor="middle">A</text>
+          <circle class="station" cx="230" cy="124" r="6"/><text class="st-label" x="230" y="150" text-anchor="middle">B</text>
+          <circle class="station" cx="390" cy="124" r="6"/><text class="st-label" x="390" y="150" text-anchor="middle">C</text>
+          <circle class="station" cx="550" cy="124" r="6"/><text class="st-label" x="550" y="150" text-anchor="middle">D</text>
+        </g>
+        <!-- signals -->
+        <g id="signals">
+          <line class="sig-post" x1="150" y1="120" x2="150" y2="92"/><circle class="sig-head" cx="150" cy="88" r="6"/>
+          <line class="sig-post" x1="310" y1="120" x2="310" y2="92"/><circle class="sig-head" cx="310" cy="88" r="6"/>
+          <line class="sig-post" x1="470" y1="120" x2="470" y2="92"/><circle class="sig-head" cx="470" cy="88" r="6"/>
+        </g>
+        <!-- train -->
+        <g class="train-g"><rect class="train" x="60" y="102" width="46" height="18" rx="5"/></g>
+        <text class="big-label" id="railSpeed" x="40" y="40">160 km/h · headway 3 min · delays auto-replanned</text>
+        <text class="sub-label" id="railMode" x="40" y="62">ETCS cab signaling · electronic interlockings · GSM-R · real-time dispatch · predictive maintenance</text>
+      </svg>
+      <div class="rail-cards">
+        <div class="rc">
+          <h4>With computers (today)</h4>
+          <ul>
+            <li>Signals and switches locked by electronic interlockings</li>
+            <li>Driver sees the signal in the cab (ETCS); automation can brake</li>
+            <li>Dispatch replans delays in real time; passengers get live info</li>
+            <li>Predictive maintenance fixes failures before they happen</li>
+          </ul>
+        </div>
+        <div class="rc">
+          <h4>Without computers</h4>
+          <ul>
+            <li>Telephone block working; signalmen at junctions with flags</li>
+            <li>Trains proceed "at sight": ≤ 40 km/h, headway 20+ min</li>
+            <li>Capacity drops by roughly 80–90% on the same track</li>
+            <li>Paper timetables, no delay information, manual everything</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:18px;">
+      <div class="panel case">
+        <h4>1883: the railways standardized time itself</h4>
+        <p>Before railways, every town ran on local solar time. On 18 November 1883 ("the Day of Two Noons") North American railroads adopted standard time zones (William F. Allen's system) so trains could be coordinated safely. <b>Coordination at scale needs shared infrastructure — even clocks are infrastructure.</b></p>
+        <span class="src"><a href="https://guides.loc.gov/this-month-in-business-history/november/day-of-two-noons" target="_blank" rel="noopener">Library of Congress ↗</a></span>
+      </div>
+      <div class="panel case">
+        <h4>Safety you can hold: the token</h4>
+        <p>On single-track lines, the "absolute block" system proved a section was clear with a <b>physical token or staff-and-ticket</b>, passed between signalmen coordinating by telegraph. Manual rail safety was people + objects, no computers. That is what a real manual fallback looks like.</p>
+        <span class="src"><a href="https://en.wikipedia.org/wiki/Token_(railway_signalling)" target="_blank" rel="noopener">Token (railway signalling) ↗</a> · <a href="https://en.wikipedia.org/wiki/Absolute_block_signalling" target="_blank" rel="noopener">absolute block ↗</a></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PEOPLE ================= -->
+  <section id="people" class="reveal">
+    <div class="eyebrow">The second scope: it's not only technology</div>
+    <h2>You are a node in a network of humans</h2>
+    <p class="lead">
+      Technology is the visible half of the dependency. The other half is trust in organizations and the people
+      running them: the control-room engineer who spots the anomaly at 3 a.m., the waterworks crew, the dispatchers,
+      the moderators, the maintainers. Remove the computers and you don't get caveman freedom —
+      you get a smaller, slower, human-run version of the same system.
+    </p>
+    <svg class="net" viewBox="0 0 700 400">
+      <line class="edge" x1="80" y1="200" x2="215" y2="80"/>
+      <line class="edge" x1="80" y1="200" x2="215" y2="200"/>
+      <line class="edge" x1="80" y1="200" x2="215" y2="320"/>
+      <line class="edge" x1="80" y1="200" x2="390" y2="80"/>
+      <line class="edge" x1="80" y1="200" x2="390" y2="320"/>
+      <line class="edge" x1="80" y1="200" x2="560" y2="80"/>
+      <line class="edge" x1="80" y1="200" x2="560" y2="320"/>
+      <line class="edge" x1="215" y1="200" x2="390" y2="200"/>
+      <line class="edge" x1="390" y1="200" x2="390" y2="80"/>
+      <line class="edge" x1="390" y1="320" x2="560" y2="80"/>
+      <line class="edge" x1="215" y1="320" x2="560" y2="320"/>
+      <g class="node me"><circle cx="80" cy="200" r="14"/><text x="80" y="240">YOU</text></g>
+      <g class="node"><circle cx="215" cy="80" r="11"/><text x="215" y="112">Smartphone</text></g>
+      <g class="node"><circle cx="215" cy="200" r="11"/><text x="215" y="232">Power grid</text></g>
+      <g class="node"><circle cx="215" cy="320" r="11"/><text x="215" y="352">Water works</text></g>
+      <g class="node human"><circle cx="390" cy="80" r="11"/><text x="390" y="112">Rail dispatch</text></g>
+      <g class="node human"><circle cx="390" cy="200" r="11"/><text x="390" y="232">Control room</text></g>
+      <g class="node"><circle cx="390" cy="320" r="11"/><text x="390" y="352">Payments</text></g>
+      <g class="node human"><circle cx="560" cy="80" r="11"/><text x="560" y="112">Shops &amp; cold chain</text></g>
+      <g class="node human"><circle cx="560" cy="320" r="11"/><text x="560" y="352">Hospital</text></g>
+    </svg>
+    <p style="margin-top:14px; font-size:13px; color:var(--faint);">Yellow-ringed nodes are run by people right now. Hover them. They are the "society" end of the scope axis.</p>
+  </section>
+
+  <!-- ================= CRITICS ================= -->
+  <section id="critics" class="reveal">
+    <div class="eyebrow">The critics' strongest point — and the honest counterweight</div>
+    <h2>It feels like slavery because something real is happening</h2>
+    <p class="lead">The feeling has a structural cause, not a character flaw. Three of the sharpest formulations, then the measured counter-evidence:</p>
+    <div class="quotes">
+      <figure class="qcard"><blockquote>"Surveillance capitalism operates through unprecedented asymmetries in knowledge and the power that accrues to knowledge."</blockquote><figcaption>— Shoshana Zuboff, 2019 · <a href="https://we.riseup.net/assets/533560/Zuboff,+Shoshana.The+Age+of+Surveillance+Capitalism.2019.pdf" target="_blank" rel="noopener">The Age of Surveillance Capitalism ↗</a></figcaption></figure>
+      <figure class="qcard"><blockquote>"You are both the slave and the master exploiting yourself" — the achievement-subject freely exhausts itself in the name of freedom.</blockquote><figcaption>— Byung-Chul Han, Psychopolitics, 2014 · <a href="https://sobrief.com/books/psychopolitics" target="_blank" rel="noopener">summary ↗</a></figcaption></figure>
+      <figure class="qcard"><blockquote>"These tools are being used to outsource hard decisions to machines — including the allocation of housing."</blockquote><figcaption>— Virginia Eubanks, Automating Inequality, 2018 (with Cathy O'Neil-adjacent critiques in Noble's Algorithms of Oppression) · <a href="https://www.npr.org/sections/alltechconsidered/2018/02/19/586387119/automating-inequality-algorithms-in-public-services-often-fail-the-most-vulnerabil" target="_blank" rel="noopener">NPR ↗</a> · <a href="https://www.nybooks.com/articles/2018/06/07/algorithms-digital-poorhouse/" target="_blank" rel="noopener">NYRB review ↗</a></figcaption></figure>
+      <figure class="qcard" style="border-color:#06d6a066;"><blockquote>"Across three large datasets, digital technology use explains at most 0.4% of the variance in adolescent well-being."</blockquote><figcaption>— Orben &amp; Przybylski, 2019 · <a href="https://www.nature.com/articles/s41562-018-0506-1" target="_blank" rel="noopener">Nature Human Behaviour ↗</a> — and moderate use shows little harm ("digital Goldilocks," <a href="https://www.sciencedaily.com/releases/2017/01/170113085940.htm" target="_blank" rel="noopener">Przybylski &amp; Weinstein 2017 ↗</a>)</figcaption></figure>
+    </div>
+    <p style="margin-top:16px; font-size:14px; color:var(--dim);">So: the average measured harm of "screens" is small and contested — but the <b style="color:var(--ink)">structural</b> dependency (grid, rails, water, payments, and the attention-design around them) is large, invisible, and exactly what this page maps. That is where the leverage is: not guilt, but attention, redundancy and accountability.</p>
+  </section>
+
+  <!-- ================= TAKEAWAY ================= -->
+  <section id="takeaway" class="reveal">
+    <div class="eyebrow">A measured step back</div>
+    <h2>So: slave, node, or gardener?</h2>
+    <p class="lead">
+      The old cycle, new layer. Fire, the wheel, electricity, the chip, the model — each layer hid the one below
+      and got called "the end of freedom". The useful question was never "are we dependent?" but
+      <b>"which layers do I want to see?"</b> Dependency is a dial, not a verdict.
+    </p>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h4>Look one layer down</h4><p>Pick one interface you use daily and learn what is behind it. Start here: what holds 50.00 Hz. Awareness is the actual lever.</p></div>
+      <div class="step"><div class="n">2</div><h4>Keep one manual path</h4><p>Cash in the drawer, a paper timetable, a kettle that works without Wi-Fi. Small redundancy is real autonomy — and per Bainbridge's "ironies of automation," the fallback you never practice is the one you'll need most.</p></div>
+      <div class="step"><div class="n">3</div><h4>Ask who maintains it</h4><p>The invisible layers are run by identifiable people and organizations. Attention, and accountability, land there — not on "the AI".</p></div>
+    </div>
+  </section>
+
+  <footer>
+    A conversation piece, built on two axes: scope (just me ↔ whole society) and visibility (direct interface ↔ indirect dependency).
+    Figures are illustrative, directionally true; every quote and case file links to its source inline. Single self-contained HTML file — view source, remix, share.
+  </footer>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- layer meta ---------- */
+  var LAYERS = {
+    power:{label:"⚡ electricity", cls:"l-power"},
+    chip:{label:"⚙ embedded chip", cls:"l-chip"},
+    soft:{label:"▦ software", cls:"l-soft"},
+    ai:{label:"✦ AI / ML", cls:"l-ai"}
+  };
+
+  /* ---------- quadrant data ---------- */
+  var QUADS = {
+    meDirect:{title:"Just me · I touch it", blurb:"The interfaces you use on purpose. Visible, but only the tip: every one of them stands on electricity.",
+      items:[
+        {n:"Smartphone alarm", l:"soft", w:"The clock is synced to GPS time and the wake-up is a software timer. Without it: you sleep in, and the whole day shifts."},
+        {n:"Coffee machine", l:"chip", w:"A microcontroller meters the water and holds the boiler temperature. Without it: kettle on the stove — if the stove is gas."},
+        {n:"Light switch", l:"power", w:"The switch is only a gate. Without the grid behind it, nothing happens but a click."},
+        {n:"Laptop & apps", l:"soft", w:"Work, notes, calendar: software on a machine that needs power and networks. Without it: paper, pen, and a different job."}
+      ]},
+    meIndirect:{title:"Just me · I never touch it", blurb:"You consume the result; the system does the work. This is where daily life actually runs.",
+      items:[
+        {n:"Tap water", l:"power", w:"Pumping, treatment and pressure control are computer-run. Without power, gravity tanks buy most buildings 1–3 days — then the tap runs dry."},
+        {n:"Heating & hot water", l:"power", w:"Thermostats call district-heating control systems; circulation pumps need power. Without: fireplaces and blankets."},
+        {n:"Elevator", l:"chip", w:"Dozens of microcontrollers per ride. Without: stairs — and in high-rises, accessibility collapses."},
+        {n:"Sewage & drainage pumps", l:"power", w:"In many buildings, waste leaves only because pumps push it out. Without: use it sparingly."}
+      ]},
+    societyDirect:{title:"Society · I push a button", blurb:"Public interfaces you operate directly, run by systems you never see.",
+      items:[
+        {n:"Self-checkout", l:"ai", w:"Vision models recognize and weigh items. Without: staffed tills and queues."},
+        {n:"Ticket machine & turnstile", l:"soft", w:"Validates and logs in milliseconds. Without: paper tickets and staff."},
+        {n:"ATM", l:"soft", w:"Dispenses cash only because a network authorizes it. Without: bank opening hours."},
+        {n:"Traffic-light button", l:"chip", w:"Pedestrian phases are timed by controllers. Without: fixed timings, or a police officer in the rain."}
+      ]},
+    societyIndirect:{title:"Society · the invisible backbone", blurb:"Nobody touches these; everything touches them. This is the room where \"the machine\" really lives.",
+      items:[
+        {n:"Grid frequency balancing", l:"ai", w:"50.00 Hz must hold every second across a continent. Automatic control reacts in ms–min; ML forecasts load and renewables. Without: blackouts within minutes."},
+        {n:"Train signaling & dispatch", l:"ai", w:"Interlockings, cab signaling, real-time dispatch. Without: trains crawl at sight speed; capacity drops ~80–90%."},
+        {n:"Card payments & fraud scoring", l:"ai", w:"Authorization, routing and fraud detection in under a second. Without: cash logistics, slower queues, more fraud."},
+        {n:"GPS time sync", l:"soft", w:"Every timestamp, every mobile cell, every payment depends on it. Without: networks drift and degrade."},
+        {n:"Cold chain & routing", l:"ai", w:"Trucks, chillers, warehouse robots, route optimization. Without: shelves empty within days."},
+        {n:"Hospital devices & monitoring", l:"chip", w:"Ventilators, monitors, imaging. Without: backup generators buy hours, then triage by hand."}
+      ]}
+  };
+
+  var detail = document.getElementById("quadDetail");
+  function renderQuad(key){
+    var q = QUADS[key];
+    var html = "<h3>" + q.title + "</h3><p class='lead' style='font-size:14.5px'>" + q.blurb + "</p><ul>";
+    q.items.forEach(function(it){
+      var L = LAYERS[it.l];
+      html += "<li><div class='t'><span>" + it.n + "</span><span class='badge " + L.cls + "'>" + L.label + "</span></div>" +
+              "<p class='w'><b>Without it:</b> " + it.w + "</p></li>";
+    });
+    detail.innerHTML = html + "</ul>";
+    document.querySelectorAll(".quad").forEach(function(b){
+      b.classList.toggle("sel", b.dataset.q === key);
+    });
+  }
+  document.querySelectorAll(".quad").forEach(function(b){
+    var q = QUADS[b.dataset.q];
+    b.querySelector(".count").textContent = q.items.length + " examples";
+    b.addEventListener("click", function(){ renderQuad(b.dataset.q); });
+  });
+  renderQuad("meIndirect");
+
+  /* ---------- timeline ---------- */
+  var TL = [
+    {t:"06:30", title:"Alarm clock", mode:"direct", scope:"me", l:"soft", ai:false, d:"Synced to GPS time; a software timer decides your morning."},
+    {t:"06:45", title:"Coffee", mode:"direct", scope:"me", l:"chip", ai:false, d:"A chip meters the pump and holds the boiler temperature."},
+    {t:"07:00", title:"Shower", mode:"indirect", scope:"me", l:"power", ai:false, d:"The water was pumped, treated and pressurized hours ago by computer-controlled systems."},
+    {t:"07:20", title:"Train to work", mode:"indirect", scope:"society", l:"ai", ai:true, d:"Signals, switches, dispatch and delay forecasts run on computers — many of them ML models."},
+    {t:"08:00", title:"Badge at the office", mode:"direct", scope:"society", l:"soft", ai:false, d:"Access control checks a database in milliseconds."},
+    {t:"09:00", title:"Inbox & cloud docs", mode:"indirect", scope:"society", l:"ai", ai:true, d:"Spam filters and smart replies are models; routing across the internet is algorithmic."},
+    {t:"12:30", title:"Paying by card", mode:"indirect", scope:"society", l:"ai", ai:true, d:"Authorization, routing and fraud scoring in under a second — invisibly."},
+    {t:"13:00", title:"Maps & navigation", mode:"direct", scope:"society", l:"ai", ai:true, d:"Live traffic is predicted by models; the map itself was machine-built."},
+    {t:"15:00", title:"Video call", mode:"indirect", scope:"society", l:"soft", ai:false, d:"Codecs, echo cancellation, packet routing: pure software."},
+    {t:"18:30", title:"Heating comes on", mode:"indirect", scope:"me", l:"power", ai:false, d:"The thermostat talks to the district-heating control room."},
+    {t:"20:00", title:"Streaming", mode:"indirect", scope:"society", l:"ai", ai:true, d:"What you watch next, the bitrate, the CDN edge: models decide."},
+    {t:"22:30", title:"Lights out", mode:"direct", scope:"me", l:"power", ai:false, d:"The switch only works because 50.00 Hz is being held right now."},
+    {t:"23:59", title:"The quiet of the night", mode:"indirect", scope:"society", l:"power", ai:false, d:"Even your sleep is downstream of the grid."}
+  ];
+  var tl = document.getElementById("tl");
+  TL.forEach(function(e){
+    var L = LAYERS[e.l];
+    var li = document.createElement("li");
+    li.className = e.mode === "indirect" ? "ind" : "";
+    li.dataset.mode = e.mode;
+    li.dataset.ai = e.ai ? "1" : "0";
+    li.innerHTML =
+      "<div class='tl-card'>" +
+        "<div class='tl-time'>" + e.t + "</div>" +
+        "<div class='tl-body'><h4>" + e.title + "</h4>" +
+        "<div class='badges'>" +
+          "<span class='badge " + (e.mode==="direct"?"b-direct":"b-indirect") + "'>" + e.mode + "</span>" +
+          "<span class='badge " + (e.scope==="me"?"b-me":"b-society") + "'>" + e.scope + "</span>" +
+          "<span class='badge " + L.cls + "'>" + L.label + "</span>" +
+        "</div><p>" + e.d + "</p></div>" +
+      "</div>";
+    tl.appendChild(li);
+  });
+  document.getElementById("filters").addEventListener("click", function(ev){
+    var b = ev.target.closest("button"); if(!b) return;
+    this.querySelectorAll("button").forEach(function(x){ x.classList.toggle("on", x===b); });
+    var f = b.dataset.f;
+    tl.querySelectorAll("li").forEach(function(li){
+      var show = f==="all" || (f==="direct" && li.dataset.mode==="direct") ||
+                 (f==="indirect" && li.dataset.mode==="indirect") || (f==="ai" && li.dataset.ai==="1");
+      li.querySelector(".tl-card").classList.toggle("hide", !show);
+    });
+  });
+
+  /* ---------- panic timeline ---------- */
+  var PANIC = [
+    {t:"c. 370 BC", title:"Writing", fear:"Socrates: writing \"will create forgetfulness in the learners' souls\" (Phaedrus 275b).", yet:"And yet: literacy enabled science, law and history at a scale oral culture never could.", src:{label:"Phaedrus 275b (primary text)", url:"https://www.perseus.tufts.edu/hopper/text?doc=Perseus%3Atext%3A1999.01.0174%3Atext%3DPhaedrus%3Apage%3D275"}},
+    {t:"1811", title:"The Luddites", fear:"Frame-breakers in Nottinghamshire, mythologized as enemies of the machine.", yet:"And yet: they targeted machines that undercut wage standards, not machines as such; textile employment kept growing.", src:{label:"Smithsonian", url:"https://www.smithsonianmag.com/history/what-the-luddites-really-fought-against-264412/"}},
+    {t:"1817", title:"Ricardo, 'On Machinery'", fear:"Machinery may permanently displace labor.", yet:"And yet: over the long run employment grew; work changed tasks rather than vanished.", src:{label:"Autor, JEP 2015", url:"https://shapingwork.mit.edu/wp-content/uploads/2023/10/autor-2015-why-are-there-still-so-many-jobs-the-history-and-future-of-workplace-automation.pdf"}},
+    {t:"1930", title:"Keynes", fear:"\"Technological unemployment\" amid the Depression; he predicted 15-hour work weeks by ~2030.", yet:"And yet: weeks shrank far less than predicted; new kinds of work appeared instead.", src:{label:"Keynes, 1930", url:"https://www.marxists.org/reference/subject/economics/keynes/1930/our-grandchildren.htm"}},
+    {t:"1950", title:"Norbert Wiener", fear:"The \"second industrial revolution\": the devaluation of the human hand and mind — new \"dark Satanic mills\".", yet:"And yet: productivity soared and new professions appeared. Wiener's real warning was about who controls the machines.", src:{label:"Wiener, The Human Use of Human Beings, 1950", url:"https://monoskop.org/images/9/90/Wiener_Norbert_The_Human_Use_of_Human_Beings_1950.pdf"}},
+    {t:"1964", title:"The 'cybernation' manifesto", fear:"The Ad Hoc Committee on the Triple Revolution warned cybernation would bring structural joblessness.", yet:"And yet: the 1966 US National Commission on Technology, Automation and Economic Change found no mass unemployment from technology.", src:{label:"Triple Revolution manifesto, 1964", url:"https://monoskop.org/images/7/7d/Ad_Hoc_Committee_1964_The_Triple_Revolution.pdf"}},
+    {t:"1967", title:"The 'leisure society'", fear:"Futurists predicted a 14–15 hour work week by the year 2000.", yet:"And yet: it didn't happen — catalogued as a recurring failed prediction.", src:{label:"Quote Investigator", url:"https://quoteinvestigator.com/2025/02/03/work-week/"}},
+    {t:"2013", title:"Frey & Osborne", fear:"\"47% of US jobs could be automated within a couple of decades.\"", yet:"And yet: task-level studies (OECD 2016) found far lower displacement; jobs changed in content (Autor 2015).", src:{label:"Autor 2015", url:"https://economics.mit.edu/sites/default/files/inline-files/Why%20Are%20there%20Still%20So%20Many%20Jobs.pdf"}},
+    {t:"2023", title:"Goldman Sachs on generative AI", fear:"Up to 300 million full-time jobs worldwide could be affected; ~7% potential global GDP boost.", yet:"And yet, 2025–26 firm-level evidence: workplace adoption still \"shallow\" (OECD); only ~15% of AI-using firms cite labor-cost cutting (ECB); 54% of UK firms using AI created new jobs (Lloyds).", src:{label:"Goldman Sachs report, 2023", url:"https://www.gspublishing.com/content/research/en/reports/2023/03/27/d64e052b-0f6e-45d7-967b-d7be35fabd16.html"}},
+    {t:"2025", title:"METR: the AI task horizon", fear:"Frontier models complete tasks with a time horizon doubling every ~7 months — the current panic entry.", yet:"Being written now: capability is not destiny. Regulation (EU AI Act), human-in-the-loop design, and plain awareness decide the outcome.", src:{label:"METR, March 2025", url:"https://metr.org/blog/2025-03-19-measuring-ai-ability-to-complete-long-tasks/"}}
+  ];
+  var panicTl = document.getElementById("panicTl");
+  PANIC.forEach(function(e){
+    var li = document.createElement("li");
+    li.className = "ind";
+    li.innerHTML =
+      "<div class='tl-card'>" +
+        "<div class='tl-time' style='min-width:86px;'>" + e.t + "</div>" +
+        "<div class='tl-body'><h4>" + e.title + "</h4>" +
+        "<p><b style='color:var(--bad)'>Fear:</b> " + e.fear + "</p>" +
+        "<p><b style='color:var(--chip)'>And yet:</b> " + e.yet + "</p>" +
+        "<p style='font-size:12px; margin-top:6px;'><a href='" + e.src.url + "' target='_blank' rel='noopener'>" + e.src.label + " ↗</a></p>" +
+      "</div></div>";
+    panicTl.appendChild(li);
+  });
+
+  /* ---------- cascade ---------- */
+  var PHASES = [
+    {when:"Immediately", d:0,    h:"Lights, Wi-Fi, routers", p:"Battery-backed devices keep working for a while. The mobile network fades within hours as base stations drain their backup power."},
+    {when:"Within minutes", d:1400, h:"Trains stop between stations", p:"Signals go dark, lifts halt, traffic lights blink out. Cities switch to manual control: police at junctions, paper announcements."},
+    {when:"Within hours", d:2800, h:"Water pressure fails upward", p:"High-rise taps run dry as pumps stop; heating circulation stops; card terminals go offline — cash only; fridges start to warm."},
+    {when:"Within days", d:4200, h:"Supply chains stall", p:"Fuel pumps need power, so deliveries stop and shelves empty. Hospitals run on generators. Boil-water advisories appear."},
+    {when:"Within weeks", d:5600, h:"Society shrinks to local + cash", p:"The big machine doesn't vanish. It shrinks to whatever humans can coordinate by hand — a slower version of the same system."}
+  ];
+  var cascade = document.getElementById("cascade");
+  PHASES.forEach(function(ph){
+    var li = document.createElement("li");
+    li.innerHTML = "<span class='when'>" + ph.when + "</span><div><h4>" + ph.h + "</h4><p>" + ph.p + "</p></div>";
+    cascade.appendChild(li);
+  });
+
+  /* ---------- gauge ---------- */
+  var needle = document.getElementById("needle");
+  var freqRead = document.getElementById("freqRead");
+  var freqState = document.getElementById("freqState");
+  var ticks = document.getElementById("ticks");
+  var gridDot = document.getElementById("gridDot");
+  var heroDot = document.getElementById("heroDot");
+  var heroFreq = document.getElementById("heroFreq");
+  var navFreq = document.getElementById("navFreq");
+  var gridStatus = document.getElementById("gridStatus");
+  var gaugeNote = document.getElementById("gaugeNote");
+
+  // build tick marks 49.0 .. 51.0
+  for(var f=49; f<=51.001; f+=0.25){
+    var ang = (f-50)*45 * Math.PI/180; // -90..90 deg, 0 = up
+    var x1 = 120 + Math.sin(ang)*86, y1 = 130 - Math.cos(ang)*86;
+    var x2 = 120 + Math.sin(ang)*94, y2 = 130 - Math.cos(ang)*94;
+    var ln = document.createElementNS("http://www.w3.org/2000/svg","line");
+    ln.setAttribute("x1",x1); ln.setAttribute("y1",y1); ln.setAttribute("x2",x2); ln.setAttribute("y2",y2);
+    ln.setAttribute("stroke","#3a4f74"); ln.setAttribute("stroke-width", f%1===0 ? "2" : "1");
+    ticks.appendChild(ln);
+    if(f%0.5===0){
+      var tx = 120 + Math.sin(ang)*104, ty = 130 - Math.cos(ang)*104 + 3;
+      var t = document.createElementNS("http://www.w3.org/2000/svg","text");
+      t.setAttribute("x",tx); t.setAttribute("y",ty); t.setAttribute("text-anchor","middle");
+      t.textContent = f.toFixed(1);
+      ticks.appendChild(t);
+    }
+  }
+
+  var freq = 50, tripped = false, timers = [];
+  function setNeedle(fq){
+    var deg = Math.max(-90, Math.min(90, (fq-50)*45));
+    needle.style.transform = "rotate(" + deg + "deg)";
+  }
+  function paint(){
+    freqRead.textContent = tripped ? "0.00 Hz" : freq.toFixed(2) + " Hz";
+    heroFreq.textContent = tripped ? "0.00" : freq.toFixed(2);
+    navFreq.textContent = tripped ? "0.00" : freq.toFixed(2);
+    setNeedle(tripped ? 0 : freq);
+    var on = !tripped;
+    gridDot.classList.toggle("off", !on);
+    heroDot.classList.toggle("off", !on);
+    gridStatus.innerHTML = on
+      ? "grid: ON · <b style='color:var(--power)'>" + freq.toFixed(2) + "</b> Hz"
+      : "grid: <b style='color:var(--bad)'>BLACKOUT</b>";
+    freqState.textContent = on ? "STABLE · AUTOMATIC CONTROL ACTIVE" : "TRIPPED · BLACKOUT";
+    freqState.setAttribute("fill", on ? "#5c6b80" : "#ef476f");
+    gaugeNote.innerHTML = on
+      ? "Normal operation: automatic control keeps the needle within <b>±0.05 Hz of 50.00</b>. This is what \"the power is on\" actually means."
+      : "Frequency collapsed, protection relays tripped, the grid tore itself apart. <b>This is what the grid looks like without its control computers.</b>";
+  }
+  setInterval(function(){
+    if(!tripped){ freq = 50 + (Math.random()-0.5)*0.08; paint(); }
+  }, 700);
+  paint();
+
+  function trip(){
+    if(tripped) return;
+    tripped = true;
+    // wild swings then collapse
+    var steps = [50.4, 49.2, 51.3, 48.1, 0];
+    steps.forEach(function(fq, i){
+      timers.push(setTimeout(function(){ freq = fq; setNeedle(fq); freqRead.textContent = fq.toFixed(2) + " Hz"; }, i*450));
+    });
+    timers.push(setTimeout(paint, steps.length*450));
+  }
+  function resetGrid(){
+    tripped = false; freq = 50;
+    timers.forEach(clearTimeout); timers = [];
+    paint();
+  }
+
+  var gridSwitch = document.getElementById("gridSwitch");
+  var gridLabel = document.getElementById("gridLabel");
+  gridSwitch.addEventListener("change", function(){
+    var off = this.checked;
+    gridLabel.textContent = off ? "OFF" : "ON";
+    cascade.querySelectorAll("li").forEach(function(li){ li.classList.remove("hit"); });
+    if(off){
+      trip();
+      PHASES.forEach(function(ph){
+        timers.push(setTimeout(function(){
+          cascade.children[PHASES.indexOf(ph)].classList.add("hit");
+        }, 600 + ph.d));
+      });
+    } else {
+      resetGrid();
+    }
+  });
+  document.getElementById("tripBtn").addEventListener("click", function(){
+    if(!gridSwitch.checked){ gridSwitch.checked = true; gridSwitch.dispatchEvent(new Event("change")); }
+    else { trip(); }
+  });
+
+  /* ---------- rail toggle ---------- */
+  var railSvg = document.getElementById("railSvg");
+  var railSpeed = document.getElementById("railSpeed");
+  var railMode = document.getElementById("railMode");
+  document.getElementById("railModes").addEventListener("click", function(ev){
+    var b = ev.target.closest("button"); if(!b) return;
+    this.querySelectorAll("button").forEach(function(x){ x.classList.toggle("on", x===b); });
+    var manual = b.dataset.m === "manual";
+    railSvg.classList.toggle("manual", manual);
+    railSvg.classList.toggle("auto", !manual);
+    if(manual){
+      railSpeed.textContent = "≤ 40 km/h · headway 20+ min · capacity −80–90%";
+      railMode.textContent = "telephone block · signalmen with flags at junctions · paper timetables · no live delay info";
+    } else {
+      railSpeed.textContent = "160 km/h · headway 3 min · delays auto-replanned";
+      railMode.textContent = "ETCS cab signaling · electronic interlockings · GSM-R · real-time dispatch · predictive maintenance";
+    }
+  });
+
+  /* ---------- reveal on scroll ---------- */
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){ if(en.isIntersecting){ en.target.classList.add("in"); io.unobserve(en.target); } });
+  }, {threshold:0.08});
+  document.querySelectorAll(".reveal").forEach(function(el){ io.observe(el); });
+})();
+</script>
+</body>
+</html>
